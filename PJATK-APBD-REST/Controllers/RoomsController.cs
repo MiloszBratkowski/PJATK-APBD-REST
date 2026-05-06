@@ -1,5 +1,4 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using WebApplication1.DTOs;
 using WebApplication1.Models;
 
 namespace WebApplication1.Controllers;
@@ -8,7 +7,7 @@ namespace WebApplication1.Controllers;
 [ApiController]
 public class RoomsController : ControllerBase
 {
-    private static List<Room> Rooms = new List<Room>()
+    public static List<Room> _rooms = new List<Room>()
     {
         new Room { Id = 1, Name = "Lab 101", BuildingCode = "A", Floor = 1, Capacity = 20, HasProjector = true, IsActive = true },
         new Room { Id = 2, Name = "Lab 204", BuildingCode = "B", Floor = 2, Capacity = 24, HasProjector = true, IsActive = true },
@@ -27,7 +26,7 @@ public class RoomsController : ControllerBase
         [FromQuery] bool? hasProjector
         )
     {
-        IEnumerable<Room> rooms =  Rooms;
+        IEnumerable<Room> rooms = _rooms;
         if (minCapacity != null) rooms = rooms.Where(r => r.Capacity >= minCapacity);
         if (maxCapacity != null) rooms = rooms.Where(r => r.Capacity <= maxCapacity);
         if (floor != null) rooms = rooms.Where(r => r.Floor == floor);
@@ -42,7 +41,7 @@ public class RoomsController : ControllerBase
     [HttpGet]
     public IActionResult GetById(int id, [FromQuery] int minCapacity = 0)
     {
-        var room = Rooms.FirstOrDefault(r => r.Id == id);
+        var room = _rooms.FirstOrDefault(r => r.Id == id);
         if (room == null) return NotFound();
         return Ok(room);
     }
@@ -52,7 +51,7 @@ public class RoomsController : ControllerBase
     [HttpGet]
     public ActionResult<IEnumerable<Room>> GetByBuilding(string buildingCode)
     {
-        var rooms = Rooms.Where(r => r.BuildingCode.Equals(buildingCode, StringComparison.OrdinalIgnoreCase));
+        var rooms = _rooms.Where(r => r.BuildingCode.Equals(buildingCode, StringComparison.OrdinalIgnoreCase));
         if (rooms.Count() == 0) return NotFound();
         return Ok(rooms);
     }
@@ -60,9 +59,9 @@ public class RoomsController : ControllerBase
     [HttpPost]
     public IActionResult Post([FromBody] Room room)
     {
-        room.Id = Rooms.Max(r => r.Id) + 1;
+        room.Id = _rooms.Max(r => r.Id) + 1;
         
-        Rooms.Add(room);
+        _rooms.Add(room);
         
         return CreatedAtAction(nameof(GetById), new { id = room.Id }, room);
     }
@@ -71,7 +70,7 @@ public class RoomsController : ControllerBase
     [HttpPut]
     public IActionResult Put(int id, [FromBody] Room roomStruct)
     {
-        var room = Rooms.FirstOrDefault(r => r.Id == id);
+        var room = _rooms.FirstOrDefault(r => r.Id == id);
         if (room == null) return NotFound();
         
         room.Name = roomStruct.Name;
@@ -88,10 +87,24 @@ public class RoomsController : ControllerBase
     [HttpDelete]
     public IActionResult Delete(int id)
     {
-        var room = Rooms.FirstOrDefault(r => r.Id == id);
+        var room = _rooms.FirstOrDefault(r => r.Id == id);
         if (room == null) return NotFound();
-        Rooms.Remove(room);
-        return NoContent();
+        if (IsFutureReservation(room.Id)) return Conflict("That room has future reservation.");
 
+        _rooms.Remove(room);
+        return NoContent();
+    }
+
+    private bool IsFutureReservation(int roomId)
+    {
+        var relevantReservations = ReservationsController._reservations.Where(r => r.RoomId == roomId);
+        
+        foreach (var relevantReservation in relevantReservations)
+        {
+            if(relevantReservation.Date > DateTime.Today) return true;
+            if(relevantReservation.Date == DateTime.Today && relevantReservation.StartTime > DateTime.Now.TimeOfDay) return true;
+            
+        }
+        return false;
     }
 }
